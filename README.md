@@ -24,6 +24,9 @@
 
 `🔄 같은 단계 새 문제 뽑기`를 누르면 모음 조합·퀴즈·낱말·카드가 새로 섞여요.
 
+## 자매 학습지 링크
+- 화면 맨 아래에 이 사이트를 뺀 나머지 4개 — `영어 프린트`(https://cikhan.github.io/english-print/) · `일본어 프린트`(https://cikhan.github.io/japanese-print/) · `한자 프린트`(https://cikhan.github.io/hanja-print/) · `한국사 놀이터`(https://cikhan.github.io/korea-history/) — 로 가는 링크가 있어요. 인쇄에는 나오지 않아요.
+
 ## 파일
 - `index.html` — 웹앱 전체(단일 파일)
 - `previews/` — 화면 미리보기와 각 단계 인쇄 결과 PDF·PNG 견본
