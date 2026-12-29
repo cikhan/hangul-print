@@ -210,7 +210,10 @@
   .intro-card .i-sound { font-size: 13px; font-weight: 700; color: var(--green); line-height: 1.3; }
 
   /* 2. 글자 조합 카드 */
-  .combine-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+  .combine-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; align-items: start; }
+  .combine-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .combine-cap { font-size: 12.5px; font-weight: 800; color: #7B746A; text-align: center; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .combine-cap b { color: var(--green); font-weight: 800; }
   .combine-card {
     border: 1.6px solid #E5DFD3; border-radius: 12px; padding: 9px 6px; height: 62px;
     display: flex; align-items: center; justify-content: center; gap: 7px; background: #FFFCF8;
@@ -233,7 +236,12 @@
   .paper[data-size="normal"] { --trace-h: 71px; --trace-fs: 45px; }
   .trace-table { display: flex; flex-direction: column; gap: 8px; }
   .trace-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  /* 1단계: 한 줄에 글자 두 개 — 글자마다 보기·진한점선·연한점선·빈칸 4칸 */
+  .trace-row.pair { grid-template-columns: repeat(4, minmax(0, 1fr)) 12px repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .trace-row.single { width: calc(50% - 14px); max-width: 100%; margin: 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .trace-row.has-hint { grid-template-columns: 78px repeat(6, minmax(0, 1fr)); }
   .trace-row.words { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .t-hint { display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-size: 13.5px; font-weight: 800; color: #7B746A; line-height: 1.25; text-align: right; white-space: nowrap; }
   .t-cell {
     height: var(--trace-h); border: 1.6px solid #CFC8BC; border-radius: 8px; position: relative; overflow: hidden;
     display: flex; align-items: center; justify-content: center; font-size: var(--trace-fs); font-weight: 800;
@@ -258,6 +266,7 @@
   }
   .quiz-item.has-jong { font-size: 22px; }
   .quiz-item.has-jong .c-op { font-size: 17px; }
+  .quiz-item .qz-word { font-size: 13px; font-weight: 800; color: #7B746A; margin-left: 4px; margin-right: auto; white-space: nowrap; line-height: 1.2; }
   .quiz-box { width: 44px; height: 44px; border: 2px solid #88C0A2; border-radius: 10px; background: #F4FBF6; flex: 0 0 auto; }
   .quiz-box.mini { width: 40px; height: 40px; display: inline-block; vertical-align: middle; margin: 0 2px; }
   .quiz-item.wblank { justify-content: flex-start; gap: 12px; }
@@ -548,14 +557,19 @@
     return chosen.map(function (i) { return arr[i]; });
   }
   function derange(list, original, rng) {
-    var out = list;
-    for (var t = 0; t < 10; t++) {
-      var same = out.some(function (x, i) { return x === original[i]; });
-      if (!same) break;
-      out = shuffle(list, rng);
+    var n = list.length;
+    if (n < 2) return list.slice();
+    for (var t = 0; t < 40; t++) {
+      var out = shuffle(list, rng);
+      var same = false;
+      for (var i = 0; i < n; i++) { if (out[i] === original[i]) { same = true; break; } }
+      if (!same) return out;
     }
-    if (list.length === 2 && out[0] === original[0]) out = [list[1], list[0]];
-    return out;
+    /* 마지막 안전장치: 한 칸씩 돌리면 같은 자리가 하나도 생기지 않는다 */
+    var rot = list.slice(1).concat(list.slice(0, 1));
+    var ok = true;
+    for (var j = 0; j < n; j++) { if (rot[j] === original[j]) { ok = false; break; } }
+    return ok ? rot : list.slice();
   }
 
   /* =========================================================
@@ -575,6 +589,9 @@
     { v: 'ㅗ', sound: '오' }, { v: 'ㅛ', sound: '요' }, { v: 'ㅜ', sound: '우' }, { v: 'ㅠ', sound: '유' },
     { v: 'ㅡ', sound: '으' }, { v: 'ㅣ', sound: '이' }
   ];
+
+  /* 2단계 글자의 원리: 기본 모음 6개만 쓴다(ㅑ·ㅕ·ㅛ·ㅠ 같은 이중모음은 3단계에서 다룬다) */
+  var BASIC_VOWELS = ['ㅏ', 'ㅓ', 'ㅗ', 'ㅜ', 'ㅡ', 'ㅣ'];
 
   /* 2단계 낱말 찾기: 자음별 낱말(첫소리가 그 자음인 낱말만) */
   var WORD_BANK = {
@@ -728,7 +745,7 @@
   /* =========================================================
      상태
      ========================================================= */
-  var DEFAULT_SEED = 74574; /* 2단계 ‘ㄱ’ 첫 화면이 시안과 같은 모음(ㅏ·ㅓ·ㅗ·ㅜ / ㅏ·ㅜ·ㅡ·ㅣ)이 되도록 고른 값 */
+  var DEFAULT_SEED = 184; /* 2단계 ‘ㄱ’ 첫 화면이 시안과 같은 모음(따라쓰기 가·거·고·구 / 빈칸 가·구·그·기)이 되도록 고른 값 */
   var state = { stage: 2, chipIdx: 0, modes: [true, true, true, true], font: 'big', meta: true, seed: DEFAULT_SEED };
   var STORE_KEY = 'hangulPrint.v1';
 
@@ -761,7 +778,8 @@
   function traceGrid(rows, isWord) {
     var kinds = isWord ? ['model', 'guide', 'faint', 'blank'] : ['model', 'guide', 'faint', 'faint', 'blank', 'blank'];
     var tableCls = isWord ? 'trace-table words' : 'trace-table';
-    var rowCls = isWord ? 'trace-row words' : 'trace-row';
+    var hasHint = !isWord && rows.some(function (r) { return !!r.hint; });
+    var rowCls = isWord ? 'trace-row words' : ('trace-row' + (hasHint ? ' has-hint' : ''));
     return '<div class="' + tableCls + '">' + rows.map(function (r) {
       var cells = kinds.map(function (k) {
         var sp = isWord
@@ -769,8 +787,26 @@
           : '<span>' + r.text + '</span>';
         return '<div class="t-cell ' + k + (isWord ? ' word' : '') + '">' + sp + '</div>';
       }).join('');
-      return '<div class="' + rowCls + '">' + cells + '</div>';
+      var hint = hasHint ? '<div class="t-hint">' + (r.hint || '') + '</div>' : '';
+      return '<div class="' + rowCls + '">' + hint + cells + '</div>';
     }).join('') + '</div>';
+  }
+
+  /* 1단계 자음·모음 따라쓰기: 한 줄에 두 글자(홀수면 마지막 글자는 가운데 한 줄) */
+  function traceGridPairs(seq) {
+    var kinds = ['model', 'guide', 'faint', 'blank'];
+    function cellsOf(ch) {
+      return kinds.map(function (k) { return '<div class="t-cell ' + k + '"><span>' + ch + '</span></div>'; }).join('');
+    }
+    var rows = [];
+    for (var i = 0; i < seq.length; i += 2) {
+      if (i + 1 < seq.length) {
+        rows.push('<div class="trace-row pair">' + cellsOf(seq[i]) + '<div class="t-gap" aria-hidden="true"></div>' + cellsOf(seq[i + 1]) + '</div>');
+      } else {
+        rows.push('<div class="trace-row single">' + cellsOf(seq[i]) + '</div>');
+      }
+    }
+    return '<div class="trace-table">' + rows.join('') + '</div>';
   }
 
   function combineCard(cho, jung, jong, result) {
@@ -803,9 +839,8 @@
     var isVow = chip.kind === 'vow';
     var full = isVow ? VOWELS.map(function (v) { return v.v; }) : CONSONANTS.map(function (c) { return c.c; });
     var items = chip.items;
-    var seq;
-    if (items.length <= 4) seq = items.slice();
-    else { var start = Math.floor(rng() * (items.length - 3)); seq = items.slice(start, start + 4); }
+    /* 칩 묶음(ㄱ~ㅁ, ㅏ~ㅛ …)의 글자를 빠짐없이 기본 순서 그대로 보여 준다 */
+    var seq = items.slice();
 
     var cls = isVow ? 'c-vow' : 'c-con';
     function infoOf(ch) {
@@ -818,7 +853,7 @@
     sections.push({
       on: state.modes[0],
       title: isVow ? '모음을 소리 내어 읽어 봐요' : '자음을 소리 내어 읽어 봐요',
-      body: '<div class="intro-row">' + seq.map(function (ch) {
+      body: '<div class="intro-row" style="grid-template-columns:repeat(' + seq.length + ',minmax(0,1fr))">' + seq.map(function (ch) {
         var inf = infoOf(ch);
         return '<div class="intro-card' + (isVow ? ' vowel' : '') + '"><div class="i-letter">' + ch + '</div>' +
           '<div class="i-name">' + inf.name + '</div>' +
@@ -828,10 +863,13 @@
 
     sections.push({
       on: state.modes[1], title: '점선을 따라 천천히 써 봐요',
-      body: traceGrid(seq.map(function (ch) { return { text: ch }; }), false)
+      body: traceGridPairs(seq)
     });
 
-    var blanks = seq.map(function (ch) { return { q: ch, a: full[(full.indexOf(ch) + 1) % full.length] }; });
+    /* ‘다음에 오는 글자’는 전체 순서의 마지막 글자(ㅎ·ㅣ)에는 묻지 않는다 */
+    var lastIdx = full.length - 1;
+    var blanks = seq.filter(function (ch) { return full.indexOf(ch) < lastIdx; })
+      .map(function (ch) { return { q: ch, a: full[full.indexOf(ch) + 1] }; });
     sections.push({
       on: state.modes[2], title: '다음에 오는 글자를 써 봐요',
       body: '<div class="quiz-grid">' + blanks.map(function (b) {
@@ -850,8 +888,9 @@
     });
 
     var ans = [];
-    if (state.modes[2]) ans.push('정답: ' + blanks.map(function (b) { return b.a; }).join(' / '));
+    if (state.modes[2] && blanks.length) ans.push('정답: ' + blanks.map(function (b) { return b.a; }).join(' / '));
     if (state.modes[3]) ans.push('짝: ' + seq.map(function (ch, i) { return ch + '-' + names[i]; }).join(', '));
+
 
     return {
       kicker: '1단계 · 자음 · 모음 (' + chip.label + ')',
@@ -865,7 +904,8 @@
   function buildStage2(rng) {
     var chip = STAGE2_CHIPS[state.chipIdx];
     var con = chip.con;
-    var vowels = VOWELS.map(function (v) { return v.v; });
+    /* 2단계는 기본 모음 6개(ㅏ ㅓ ㅗ ㅜ ㅡ ㅣ)만 — 칩 이름 ‘가~기’와 시트 내용이 일치한다 */
+    var vowels = BASIC_VOWELS;
     function vo(a, b) { return vowels.indexOf(a) - vowels.indexOf(b); }
     var traceV = sample(vowels, 4, rng).sort(vo);
     var quizV = sample(vowels, 4, rng).sort(vo);
@@ -951,17 +991,20 @@
       on: state.modes[0],
       title: batchim ? '자음과 모음, 받침을 합쳐서 소리 내어 읽어 봐요' : '자음과 모음을 합쳐서 소리 내어 읽어 봐요',
       body: '<div class="combine-row">' + combine.map(function (it) {
-        return combineCard(it.cho, it.jung, it.jong, it.syl);
+        var cap = it.word !== it.syl ? '<div class="combine-cap"><b>낱말</b> ' + it.word + '</div>' : '';
+        return '<div class="combine-wrap">' + combineCard(it.cho, it.jung, it.jong, it.syl) + cap + '</div>';
       }).join('') + '</div>'
     });
     sections.push({
       on: state.modes[1], title: '점선을 따라 천천히 써 봐요',
-      body: traceGrid(rows.map(function (it) { return { text: it.syl }; }), false)
+      body: traceGrid(rows.map(function (it) { return { text: it.syl, hint: it.word !== it.syl ? it.word : '' }; }), false)
     });
     sections.push({
       on: state.modes[2], title: '빈칸에 알맞은 글자를 써 봐요',
       body: '<div class="quiz-grid">' + quiz.map(function (it) {
-        return '<div class="quiz-item' + (it.jong ? ' has-jong' : '') + '"><span>' + quizParts(it) + '</span><span class="quiz-box"></span></div>';
+        return '<div class="quiz-item' + (it.jong ? ' has-jong' : '') + '"><span>' + quizParts(it) + '</span>' +
+          (it.word !== it.syl ? '<span class="qz-word">' + it.word + '</span>' : '') +
+          '<span class="quiz-box"></span></div>';
       }).join('') + '</div>'
     });
     sections.push({
@@ -1267,9 +1310,20 @@
 
   /* 검증·디버깅용 핸들 (화면에는 쓰이지 않음) */
   window.__hangulPrint = {
-    state: state, buildSheet: buildSheet, compose: compose, decompose: decompose,
+    state: state,
+    setState: function (patch) {
+      Object.keys(patch).forEach(function (k) { state[k] = patch[k]; });
+      save();
+      renderAll();
+      return buildSheet();
+    },
+    renderAll: renderAll,
+    buildSheet: buildSheet,
+    chipsForStage: chipsForStage,
+    compose: compose, decompose: decompose,
     WORD_BANK: WORD_BANK, STAGE3_CHIPS: STAGE3_CHIPS, THEMES: THEMES, CARD_SETS: CARD_SETS,
-    CONSONANTS: CONSONANTS, VOWELS: VOWELS, STAGE1_CHIPS: STAGE1_CHIPS
+    CONSONANTS: CONSONANTS, VOWELS: VOWELS, STAGE1_CHIPS: STAGE1_CHIPS,
+    STAGE2_CHIPS: STAGE2_CHIPS, BASIC_VOWELS: BASIC_VOWELS
   };
 })();
 </script>
